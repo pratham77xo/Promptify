@@ -13,8 +13,10 @@ const MAX_IMAGE_CHARS = 1000000;
 async function checkLogin() {
   const input = document.getElementById("adminCode");
   const error = document.getElementById("error-message");
-  const code = input.value;
 
+  if (!input || !error) return;
+
+  const code = input.value;
   error.textContent = "";
 
   try {
@@ -35,8 +37,8 @@ async function checkLogin() {
 
     window.location.href = "admin-dashboard.html";
 
-  } catch (loginError) {
-    error.textContent = loginError.message || "Could not connect to the admin server";
+  } catch (error) {
+    error.textContent = error.message || "Could not connect to the admin server";
   }
 }
 
@@ -107,6 +109,7 @@ function compressImage(file) {
       canvas.height = height;
 
       const ctx = canvas.getContext("2d");
+
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, width, height);
       ctx.drawImage(img, 0, 0, width, height);
@@ -186,9 +189,9 @@ if (imageInput) {
 async function savePrompt() {
   if (isSaving) return;
 
-  const title = document.getElementById("promptTitle").value.trim();
-  const promptText = document.getElementById("promptText").value.trim();
-  const category = document.getElementById("promptCategory").value;
+  const title = document.getElementById("promptTitle")?.value.trim();
+  const promptText = document.getElementById("promptText")?.value.trim();
+  const category = document.getElementById("promptCategory")?.value;
   const image = selectedImageData;
 
   if (!title || !promptText) {
@@ -201,12 +204,7 @@ async function savePrompt() {
     return;
   }
 
-  const promptData = {
-    title,
-    promptText,
-    category,
-    image
-  };
+  const promptData = { title, promptText, category, image };
 
   setSaving(true);
 
@@ -231,9 +229,9 @@ async function savePrompt() {
     }
 
     clearForm();
-    showMessage("Prompt saved successfully", "success");
-
     await loadPrompts();
+
+    showMessage("Prompt saved successfully", "success");
 
   } catch (error) {
     console.log(error);
@@ -263,17 +261,17 @@ function setSaving(saving) {
   }
 }
 
-/* LOAD ALL PROMPTS - UPDATED FIX */
+/* LOAD PROMPTS - FIXED */
 async function loadPrompts() {
   const container = document.getElementById("promptContainer");
 
-  if (!container) {
-    console.error("promptContainer not found");
-    return;
-  }
+  if (!container) return;
 
   try {
-    const res = await fetch(API_URL);
+    const res = await fetch(`${API_URL}?_=${Date.now()}`, {
+      method: "GET",
+      cache: "no-store"
+    });
 
     if (!res.ok) {
       throw new Error("Server error (" + res.status + ")");
@@ -285,26 +283,45 @@ async function loadPrompts() {
       throw new Error("Unexpected response from server");
     }
 
-    // Clear and display all prompts first
+    // Newest prompts first
+    data.sort((a, b) => {
+      const getTime = (prompt) => {
+        if (prompt.createdAt) {
+          return new Date(prompt.createdAt).getTime();
+        }
+
+        if (prompt._id && /^[a-f\d]{24}$/i.test(prompt._id)) {
+          return parseInt(prompt._id.substring(0, 8), 16) * 1000;
+        }
+
+        return 0;
+      };
+
+      return getTime(b) - getTime(a);
+    });
+
     container.innerHTML = "";
+
+    if (data.length === 0) {
+      container.innerHTML = "<p>No prompts added yet.</p>";
+    }
 
     data.forEach(prompt => {
       try {
         createPromptCard(prompt);
       } catch (error) {
-        console.error("Could not display prompt:", prompt.title, error);
+        console.error("Prompt display error:", prompt.title, error);
       }
     });
 
-    // Trending section must not stop prompt display
     try {
       setTrendingState(data);
     } catch (error) {
       console.error("Trending section error:", error);
     }
 
-  } catch (err) {
-    console.error("LOAD PROMPTS ERROR:", err);
+  } catch (error) {
+    console.error("LOAD PROMPTS ERROR:", error);
     container.innerHTML = "Failed to load prompts. Please refresh.";
   }
 }
@@ -318,19 +335,30 @@ function createPromptCard(data) {
   const card = document.createElement("div");
   card.classList.add("prompt-card");
 
-  card.innerHTML = `
-    <img src="${escapeHtml(data.image)}" alt="${escapeHtml(data.title)}">
-    <div class="prompt-card-content">
-      <h3>${escapeHtml(data.title)}</h3>
-      <p>${escapeHtml(data.promptText)}</p>
-      <span>${escapeHtml(data.category)}</span>
-      <button class="delete-btn">DELETE</button>
-    </div>
-  `;
+  const image = document.createElement("img");
+  image.src = data.image || "";
+  image.alt = data.title || "";
+  image.loading = "lazy";
 
-  const deleteBtn = card.querySelector(".delete-btn");
+  const content = document.createElement("div");
+  content.className = "prompt-card-content";
+
+  const heading = document.createElement("h3");
+  heading.textContent = data.title || "";
+
+  const paragraph = document.createElement("p");
+  paragraph.textContent = data.promptText || "";
+
+  const category = document.createElement("span");
+  category.textContent = data.category || "";
+
+  const deleteBtn = document.createElement("button");
+  deleteBtn.className = "delete-btn";
+  deleteBtn.textContent = "DELETE";
 
   deleteBtn.addEventListener("click", async () => {
+    if (!confirm("Delete this prompt permanently?")) return;
+
     deleteBtn.disabled = true;
 
     try {
@@ -341,30 +369,38 @@ function createPromptCard(data) {
         }
       });
 
+      const result = await res.json().catch(() => ({}));
+
       if (!res.ok) {
-        const result = await res.json().catch(() => ({}));
         throw new Error(result.message || "Server error (" + res.status + ")");
       }
 
       showMessage("Prompt deleted", "success");
       await loadPrompts();
 
-    } catch (err) {
-      console.log("DELETE ERROR:", err);
+    } catch (error) {
+      console.log("DELETE ERROR:", error);
       deleteBtn.disabled = false;
-      showMessage("Delete failed: " + err.message, "error");
+      showMessage("Delete failed: " + error.message, "error");
     }
   });
 
+  content.append(heading, paragraph, category, deleteBtn);
+  card.append(image, content);
   container.appendChild(card);
 }
 
 /* CLEAR FORM */
 function clearForm() {
-  document.getElementById("promptTitle").value = "";
-  document.getElementById("promptText").value = "";
-  document.getElementById("promptCategory").selectedIndex = 0;
-  document.getElementById("imageInput").value = "";
+  const title = document.getElementById("promptTitle");
+  const prompt = document.getElementById("promptText");
+  const category = document.getElementById("promptCategory");
+  const input = document.getElementById("imageInput");
+
+  if (title) title.value = "";
+  if (prompt) prompt.value = "";
+  if (category) category.selectedIndex = 0;
+  if (input) input.value = "";
 
   selectedImageData = "";
   imageRequestId++;
@@ -380,8 +416,7 @@ if (window.location.pathname.includes("admin-dashboard.html")) {
   loadPrompts();
 }
 
-/* ================= FESTIVALS + BANNERS MANAGERS ================= */
-
+/* FESTIVALS + BANNERS MANAGERS */
 const CONTENT_API = API_URL.replace(/\/prompts$/, "/admin/content");
 
 const ADMIN_HEADERS = () => ({
@@ -544,7 +579,9 @@ async function loadSectionItems(type) {
   if (!list) return;
 
   try {
-    const response = await fetch(`${CONTENT_API}?type=${type}`);
+    const response = await fetch(`${CONTENT_API}?type=${type}&_=${Date.now()}`, {
+      cache: "no-store"
+    });
 
     if (!response.ok) {
       throw new Error("Could not load items");
@@ -602,6 +639,7 @@ async function loadSectionItems(type) {
     });
 
   } catch (error) {
+    console.error("SECTION LOAD ERROR:", error);
     list.innerHTML = '<p class="manager-empty">Unable to load items.</p>';
   }
 }
@@ -742,8 +780,7 @@ if (document.getElementById("savedNamesList")) {
   loadSavedNames();
 }
 
-/* ================= TRENDING MANAGER ================= */
-
+/* TRENDING MANAGER */
 const TRENDING_URL = API_URL.replace(/\/prompts$/, "/trending");
 
 let allPrompts = [];
@@ -759,7 +796,6 @@ function setTrendingState(data) {
 
   if (trendingDirty) {
     trendingIds = trendingIds.filter(id => existing.has(id));
-
   } else {
     trendingIds = data
       .filter(p => p.isTrending)
@@ -841,7 +877,6 @@ function toggleTrending(id) {
     }
 
     trendingIds.push(id);
-
   } else {
     trendingIds.splice(i, 1);
   }
