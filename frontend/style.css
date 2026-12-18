@@ -68,7 +68,8 @@ nav {
 .logo { height: 32px; width: auto; }
 .brand-name { font-weight: 700; font-size: 1.05rem; }
 
-.nav-links { display: flex; gap: 4px; }
+.nav-links { display: flex; gap: 4px; min-width: 0; flex: 1; justify-content: flex-end; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.nav-links::-webkit-scrollbar { display: none; }
 .nav-links a {
   color: var(--text-muted); text-decoration: none; font-size: 0.9rem;
   padding: 10px; min-height: 44px; display: inline-flex; align-items: center;

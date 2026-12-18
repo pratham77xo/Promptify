@@ -76,6 +76,43 @@
         SAVE PROMPT
       </button>
 
+
+      <section class="admin-manager-section">
+        <h1 class="section-title">Festivals Manager</h1>
+        <p class="trend-help">Add festival prompts here. Festival name is private admin metadata and is not shown on the public page.</p>
+        <input type="text" id="festivalName" placeholder="Festival identity (e.g. Diwali, Holi, Eid)">
+        <input type="text" id="festivalTitle" placeholder="Festival prompt title">
+        <textarea id="festivalPrompt" placeholder="Enter festival AI prompt. This full prompt is copied to visitors."></textarea>
+        <select id="festivalCategory"><option value="ChatGPT">ChatGPT</option><option value="Leonardo AI">Leonardo AI</option><option value="Gemini">Gemini</option><option value="Midjourney">Midjourney</option></select>
+        <label class="field-label" for="festivalOrder">Display order (smaller number appears first)</label>
+        <input type="number" id="festivalOrder" value="0" min="0">
+        <input type="file" id="festivalImageInput" accept="image/*">
+        <img id="festivalPreview" class="section-preview" alt="Festival preview">
+        <button id="festivalSaveBtn" type="button" onclick="saveSectionItem('festival')">SAVE FESTIVAL PROMPT</button>
+        <div id="festivalManagerList" class="manager-list"></div>
+      </section>
+
+      <section class="admin-manager-section">
+        <h1 class="section-title">Banners Manager</h1>
+        <p class="trend-help">Add Political, Business or Personal Wishes banner prompts. Use <strong>{{name}}</strong> wherever the visitor's name should appear.</p>
+        <input type="text" id="bannerTitle" placeholder="Banner title (admin only)">
+        <select id="bannerType"><option value="Political">Political</option><option value="Business">Business</option><option value="Personal Wishes">Personal Wishes</option></select>
+        <textarea id="bannerPrompt" placeholder="Example: Create a premium birthday banner for {{name}} ..."></textarea>
+        <select id="bannerCategory"><option value="ChatGPT">ChatGPT</option><option value="Leonardo AI">Leonardo AI</option><option value="Gemini">Gemini</option><option value="Midjourney">Midjourney</option></select>
+        <label class="field-label" for="bannerOrder">Display order (smaller number appears first)</label>
+        <input type="number" id="bannerOrder" value="0" min="0">
+        <input type="file" id="bannerImageInput" accept="image/*">
+        <img id="bannerPreview" class="section-preview" alt="Banner preview">
+        <button id="bannerSaveBtn" type="button" onclick="saveSectionItem('banner')">SAVE BANNER PROMPT</button>
+        <div id="bannerManagerList" class="manager-list"></div>
+      </section>
+
+      <section class="admin-manager-section">
+        <h1 class="section-title">Visitor Names (Optional Saves)</h1>
+        <p class="trend-help">Only names visitors explicitly chose to save are shown here. No political category or banner choice is stored with these names.</p>
+        <div id="savedNamesList" class="saved-names-list"></div>
+      </section>
+
       <h1 class="section-title">Trending</h1>
       <p class="trend-help">Tap images below to add or remove them. Press and hold, then drag to change the order. Then press Save Order.</p>
 

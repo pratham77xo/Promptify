@@ -319,3 +319,24 @@ button:disabled {
   background: #fff; color: #000; font-size: 14px; font-weight: bold;
   display: flex; align-items: center; justify-content: center;
 }
+
+
+/* FESTIVAL + BANNER ADMIN MANAGERS */
+.admin-manager-section { margin-top: 56px; padding-top: 24px; border-top: 1px solid rgba(255,255,255,.15); }
+.field-label { display:block; margin:0 0 8px; color:#cbd5e1; font-size:14px; }
+.section-preview { display:none; width:180px; max-height:220px; object-fit:contain; margin:0 0 18px; border-radius:12px; }
+.manager-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; margin-top:22px; }
+.manager-item { display:flex; align-items:center; gap:12px; min-width:0; padding:10px; border:1px solid rgba(255,255,255,.14); border-radius:14px; background:#172033; }
+.manager-item > img { width:64px; height:76px; flex:0 0 64px; object-fit:cover; border-radius:8px; }
+.manager-item-details { flex:1; min-width:0; display:flex; flex-direction:column; gap:5px; }
+.manager-item-details strong { overflow-wrap:anywhere; }
+.manager-item-details small { color:#aab5c5; }
+.manager-item-actions { display:flex; flex-direction:column; gap:6px; }
+.manager-item-actions button, .saved-name-row button { padding:8px 10px; font-size:11px; border-radius:7px; }
+.manager-delete { background:#7f1d1d !important; color:#fff !important; }
+.manager-empty { color:#aab5c5; padding:18px 0; }
+.saved-names-list { display:grid; gap:8px; }
+.saved-name-row { display:flex; align-items:center; gap:12px; padding:12px; border-radius:10px; background:#172033; }
+.saved-name-row span { flex:1; font-weight:600; }
+.saved-name-row small { color:#aab5c5; }
+@media(max-width:520px) { .manager-item { align-items:flex-start; } .manager-item-actions button { padding:8px; } .saved-name-row { flex-wrap:wrap; } }

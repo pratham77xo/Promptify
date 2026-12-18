@@ -1,0 +1,37 @@
+PROMPTIFY UPDATE - INSTALLATION NOTES
+
+WHAT IS INCLUDED
+- Updated public navigation and shared public script.
+- New festivals.html and banners.html pages.
+- Festival manager and banner manager in the admin dashboard.
+- Banner name personalization using {{name}}.
+- Optional saved-name consent. If the visitor leaves the checkbox unticked, no name is sent to the backend.
+- Admin-only saved-name list with delete controls.
+- Prompt and content create/update/delete routes protected by a signed admin session token.
+- New Mongoose models: models/Prompt.js and models/SavedName.js.
+
+IMPORTANT BACKEND SETTING
+Your existing Render service must have MONGO_URI and ADMIN_CODE environment variables.
+The admin login screen checks the entered code against ADMIN_CODE on the server. Use the same admin code you already use for your existing admin login/trending setup. Do not put the code in JavaScript source code.
+
+INSTALL
+1. BACK UP your current GitHub project before replacing anything.
+2. Copy server.js to the backend project root.
+3. Create a folder named models if it does not exist.
+4. Put Prompt.js and SavedName.js inside models/.
+5. Deploy the backend changes to Render first. Keep MONGO_URI and ADMIN_CODE unchanged.
+6. Copy the frontend files into the Vercel/public project root, replacing files with the same names:
+   index.html, trending.html, all-prompts.html, script.js, style.css,
+   admin-login.html, admin-dashboard.html, admin.js, admin.css.
+7. Add the two new pages festivals.html and banners.html to the same public root.
+8. Deploy the frontend to Vercel.
+9. Test admin login, add/delete a normal prompt, save trending order, add/edit/delete a festival, add/edit/delete a banner, and banner name personalization.
+
+DATA NOTES
+- Existing prompt documents without contentType continue to be treated as ordinary prompts.
+- Festival identity (festivalName) is admin-only metadata and is omitted from the public festival API response.
+- Saved visitor names are stored only when the visitor explicitly ticks the optional consent checkbox. The SavedName collection stores the name and createdAt/updatedAt timestamps only. It does not store banner type or political category.
+- Festival and banner content are stored in the existing prompts collection with contentType values "festival" and "banner". Existing ordinary prompts remain intact.
+
+ROLLBACK
+If something goes wrong, restore your backed-up files and redeploy the previous version. Do not delete your MongoDB data.

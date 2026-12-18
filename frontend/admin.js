@@ -10,27 +10,34 @@ let isSaving = false;
 /* The server rejects images bigger than this (in characters), so we shrink to fit */
 const MAX_IMAGE_CHARS = 1000000;
 
-/* LOGIN SYSTEM */
-function checkLogin() {
-  const code = document.getElementById("adminCode").value;
+/* LOGIN SYSTEM: credentials are checked by the backend; only a signed session token is stored. */
+async function checkLogin() {
+  const input = document.getElementById("adminCode");
   const error = document.getElementById("error-message");
-
-  const secretCode = "PROMPT123";
-
-  if (code === secretCode) {
+  const code = input.value;
+  error.textContent = "";
+  try {
+    const response = await fetch("https://promptify-backend-ruty.onrender.com/api/admin/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.token) throw new Error(result.message || "Login failed");
+    localStorage.setItem("adminToken", result.token);
     localStorage.setItem("adminLoggedIn", "true");
-    localStorage.setItem("adminCode", code); // sent with Trending saves
     window.location.href = "admin-dashboard.html";
-  } else {
-    error.innerText = "Wrong Admin Code";
+  } catch (loginError) {
+    error.textContent = loginError.message || "Could not connect to the admin server";
   }
 }
 
 /* PROTECT DASHBOARD */
 if (window.location.pathname.includes("admin-dashboard.html")) {
   const loggedIn = localStorage.getItem("adminLoggedIn");
+  const token = localStorage.getItem("adminToken");
 
-  if (loggedIn !== "true") {
+  if (loggedIn !== "true" || !token) {
     window.location.href = "admin-login.html";
   }
 }
@@ -38,6 +45,7 @@ if (window.location.pathname.includes("admin-dashboard.html")) {
 /* LOGOUT */
 function logout() {
   localStorage.removeItem("adminLoggedIn");
+  localStorage.removeItem("adminToken");
   window.location.href = "admin-login.html";
 }
 
@@ -206,7 +214,8 @@ async function savePrompt() {
     const res = await fetch(API_URL, {
       method: "POST",
       headers: {
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${localStorage.getItem("adminToken") || ""}`
       },
       body: JSON.stringify(promptData),
       signal: controller.signal
@@ -306,7 +315,8 @@ function createPromptCard(data) {
 
     try {
       const res = await fetch(`${API_URL}/${data._id}`, {
-        method: "DELETE"
+        method: "DELETE",
+        headers: { "Authorization": `Bearer ${localStorage.getItem("adminToken") || ""}` }
       });
 
       if (!res.ok) {
@@ -346,6 +356,189 @@ if (window.location.pathname.includes("admin-dashboard.html")) {
   loadPrompts();
 }
 
+
+
+/* ================= FESTIVALS + BANNERS MANAGERS ================= */
+const CONTENT_API = API_URL.replace(/\/prompts$/, "/admin/content");
+const ADMIN_HEADERS = () => ({ "Authorization": `Bearer ${localStorage.getItem("adminToken") || ""}` });
+const sectionState = {
+  festival: { image: "", editingId: "" },
+  banner: { image: "", editingId: "" }
+};
+
+function setSectionMessage(text, type = "success") {
+  showMessage(text, type);
+}
+
+async function handleSectionImage(type, file) {
+  const preview = document.getElementById(`${type}Preview`);
+  sectionState[type].image = "";
+  if (!file) { preview.style.display = "none"; return; }
+  if (!file.type.startsWith("image/")) {
+    setSectionMessage("Please choose a valid image file.", "error");
+    return;
+  }
+  try {
+    const compressed = await compressImage(file);
+    sectionState[type].image = compressed;
+    preview.src = compressed;
+    preview.style.display = "block";
+  } catch (error) {
+    setSectionMessage(error.message, "error");
+  }
+}
+
+["festival", "banner"].forEach(type => {
+  const input = document.getElementById(`${type}ImageInput`);
+  if (input) input.addEventListener("change", () => handleSectionImage(type, input.files[0]));
+});
+
+function resetSectionForm(type) {
+  const prefix = type === "festival" ? "festival" : "banner";
+  document.getElementById(`${prefix}Title`).value = "";
+  document.getElementById(`${prefix}Prompt`).value = "";
+  document.getElementById(`${prefix}Category`).selectedIndex = 0;
+  document.getElementById(`${prefix}Order`).value = "0";
+  if (type === "festival") document.getElementById("festivalName").value = "";
+  else document.getElementById("bannerType").selectedIndex = 0;
+  document.getElementById(`${prefix}ImageInput`).value = "";
+  document.getElementById(`${prefix}Preview`).removeAttribute("src");
+  document.getElementById(`${prefix}Preview`).style.display = "none";
+  sectionState[type] = { image: "", editingId: "" };
+  document.getElementById(`${prefix}SaveBtn`).textContent = type === "festival" ? "SAVE FESTIVAL PROMPT" : "SAVE BANNER PROMPT";
+}
+
+async function saveSectionItem(type) {
+  const prefix = type;
+  const title = document.getElementById(`${prefix}Title`).value.trim();
+  const promptText = document.getElementById(`${prefix}Prompt`).value.trim();
+  const category = document.getElementById(`${prefix}Category`).value;
+  const image = sectionState[type].image;
+  const displayOrder = Number(document.getElementById(`${prefix}Order`).value || 0);
+  const data = { title, promptText, category, image, contentType: type, displayOrder };
+  if (type === "festival") data.festivalName = document.getElementById("festivalName").value.trim();
+  if (type === "banner") data.bannerType = document.getElementById("bannerType").value;
+
+  if (!title || !promptText) return setSectionMessage("Enter a title and prompt text.", "error");
+  if (!image && !sectionState[type].editingId) return setSectionMessage("Choose an image first.", "error");
+  if (!image && sectionState[type].editingId) {
+    const existing = sectionState[type].existingImage;
+    data.image = existing;
+  }
+
+  const button = document.getElementById(`${prefix}SaveBtn`);
+  button.disabled = true;
+  const editingId = sectionState[type].editingId;
+  try {
+    const response = await fetch(editingId ? `${API_URL}/${editingId}` : API_URL, {
+      method: editingId ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json", ...ADMIN_HEADERS() },
+      body: JSON.stringify(data)
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.message || `Server error (${response.status})`);
+    resetSectionForm(type);
+    await loadSectionItems(type);
+    setSectionMessage(editingId ? "Updated successfully ✅" : "Added successfully ✅", "success");
+  } catch (error) {
+    setSectionMessage(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function loadSectionItems(type) {
+  const list = document.getElementById(`${type}ManagerList`);
+  if (!list) return;
+  try {
+    const response = await fetch(`${CONTENT_API}?type=${type}`);
+    if (!response.ok) throw new Error("Could not load items");
+    const items = await response.json();
+    list.innerHTML = "";
+    if (!items.length) { list.innerHTML = '<p class="manager-empty">No items added yet.</p>'; return; }
+    items.forEach(item => {
+      const card = document.createElement("div");
+      card.className = "manager-item";
+      const image = document.createElement("img");
+      image.src = item.image;
+      image.alt = "";
+      const details = document.createElement("div");
+      details.className = "manager-item-details";
+      const heading = document.createElement("strong");
+      heading.textContent = item.title;
+      const meta = document.createElement("small");
+      meta.textContent = type === "festival" ? `${item.festivalName} · Order ${item.displayOrder || 0}` : `${item.bannerType} · Order ${item.displayOrder || 0}`;
+      details.append(heading, meta);
+      const actions = document.createElement("div");
+      actions.className = "manager-item-actions";
+      const edit = document.createElement("button");
+      edit.type = "button"; edit.textContent = "EDIT";
+      edit.addEventListener("click", () => editSectionItem(type, item));
+      const remove = document.createElement("button");
+      remove.type = "button"; remove.textContent = "DELETE"; remove.className = "manager-delete";
+      remove.addEventListener("click", () => deleteSectionItem(type, item._id));
+      actions.append(edit, remove);
+      card.append(image, details, actions);
+      list.appendChild(card);
+    });
+  } catch (error) {
+    list.innerHTML = '<p class="manager-empty">Unable to load items.</p>';
+  }
+}
+
+function editSectionItem(type, item) {
+  const prefix = type;
+  document.getElementById(`${prefix}Title`).value = item.title || "";
+  document.getElementById(`${prefix}Prompt`).value = item.promptText || "";
+  document.getElementById(`${prefix}Category`).value = item.category || "ChatGPT";
+  document.getElementById(`${prefix}Order`).value = item.displayOrder || 0;
+  if (type === "festival") document.getElementById("festivalName").value = item.festivalName || "";
+  else document.getElementById("bannerType").value = item.bannerType || "Political";
+  sectionState[type] = { image: "", existingImage: item.image, editingId: item._id };
+  const preview = document.getElementById(`${prefix}Preview`);
+  preview.src = item.image; preview.style.display = "block";
+  document.getElementById(`${prefix}SaveBtn`).textContent = "UPDATE";
+  document.getElementById(`${prefix}Title`).scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+async function deleteSectionItem(type, id) {
+  if (!confirm("Delete this item permanently?")) return;
+  try {
+    const response = await fetch(`${API_URL}/${id}`, { method: "DELETE", headers: ADMIN_HEADERS() });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.message || "Delete failed");
+    await loadSectionItems(type);
+    setSectionMessage("Deleted successfully.", "success");
+  } catch (error) { setSectionMessage(error.message, "error"); }
+}
+
+async function loadSavedNames() {
+  const list = document.getElementById("savedNamesList");
+  if (!list) return;
+  try {
+    const response = await fetch(API_URL.replace(/\/prompts$/, "/admin/saved-names"), { headers: ADMIN_HEADERS() });
+    if (!response.ok) throw new Error("Could not load saved names");
+    const names = await response.json();
+    list.innerHTML = "";
+    if (!names.length) { list.innerHTML = '<p class="manager-empty">No visitors have opted to save their names.</p>'; return; }
+    names.forEach(entry => {
+      const row = document.createElement("div"); row.className = "saved-name-row";
+      const name = document.createElement("span"); name.textContent = entry.name;
+      const date = document.createElement("small"); date.textContent = entry.createdAt ? new Date(entry.createdAt).toLocaleDateString() : "";
+      const del = document.createElement("button"); del.textContent = "DELETE"; del.className = "manager-delete";
+      del.addEventListener("click", async () => {
+        if (!confirm("Delete this saved name?")) return;
+        const r = await fetch(`${API_URL.replace(/\/prompts$/, "/admin/saved-names")}/${entry._id}`, { method: "DELETE", headers: ADMIN_HEADERS() });
+        if (r.ok) loadSavedNames(); else setSectionMessage("Could not delete saved name.", "error");
+      });
+      row.append(name, date, del); list.appendChild(row);
+    });
+  } catch (error) { list.innerHTML = '<p class="manager-empty">Could not load saved names. Check your admin code.</p>'; }
+}
+
+if (document.getElementById("festivalManagerList")) loadSectionItems("festival");
+if (document.getElementById("bannerManagerList")) loadSectionItems("banner");
+if (document.getElementById("savedNamesList")) loadSavedNames();
 
 /* ================= TRENDING MANAGER ================= */
 const TRENDING_URL = API_URL.replace(/\/prompts$/, "/trending");
@@ -481,7 +674,7 @@ async function saveTrending() {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
-        "x-admin-code": localStorage.getItem("adminCode") || ""
+        "Authorization": `Bearer ${localStorage.getItem("adminToken") || ""}`
       },
       body: JSON.stringify({ ids: trendingIds }),
       signal: controller.signal

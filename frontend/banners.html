@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Banner Prompts — Promptify</title>
+  <meta name="description" content="Discover personalized AI banner prompts for political, business and personal wishes.">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .page-content{max-width:1240px;margin:0 auto;padding:clamp(28px,5vw,60px) 18px}
+    .page-top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:18px;margin-bottom:24px}
+    .page-top h1{margin:0;font-size:clamp(2rem,5vw,3.2rem)}
+    .page-top p{margin:8px 0 0;color:#999;line-height:1.5}
+    .page-search,.banner-filter{width:min(100%,320px);min-height:46px;padding:12px 14px;border:1px solid #666;border-radius:9px;background:#111;color:#fff;font:inherit}
+    #bannerGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+    .prompt-card{min-width:0;display:flex;flex-direction:column;gap:10px}
+    .card-media{position:relative;overflow:hidden;border-radius:12px;background:#1a1a1a}
+    .card-media img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}
+    .tool-label{position:absolute;left:10px;top:10px;padding:7px 10px;border:1px solid rgba(255,255,255,.45);border-radius:7px;background:rgba(0,0,0,.78);color:#fff;text-decoration:none;font-size:.82rem;font-weight:600}
+    .copy-btn{min-height:44px;border:1px solid #888;border-radius:8px;background:#fff;color:#000;font-weight:700;cursor:pointer}
+    .message{grid-column:1/-1;color:#999;padding:20px 0}
+    @media(min-width:640px){#bannerGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}}
+    @media(min-width:1024px){#bannerGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}}
+    .modal-backdrop{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:18px;background:rgba(0,0,0,.78)}
+    .modal-backdrop[hidden]{display:none}
+    .banner-modal{position:relative;width:min(100%,420px);padding:24px;border:1px solid #555;border-radius:16px;background:#111;color:#fff;box-shadow:0 20px 70px rgba(0,0,0,.5)}
+    .banner-modal h2{margin:0 0 8px;font-size:1.35rem}.banner-modal p{margin:0 0 18px;color:#aaa}
+    .banner-modal input[type=text]{width:100%;min-height:48px;padding:12px;border:1px solid #666;border-radius:9px;background:#050505;color:#fff;font:inherit}
+    .consent-row{display:flex;align-items:flex-start;gap:10px;margin:16px 0;color:#ccc;font-size:.9rem;line-height:1.45}
+    .consent-row input{margin-top:4px;accent-color:#fff}
+    .modal-actions{display:flex;gap:10px}.modal-actions button{flex:1;min-height:44px;border-radius:8px;font-weight:700;cursor:pointer}
+    .modal-close{position:absolute;right:14px;top:10px;padding:0 8px;border:0;background:transparent;color:#fff;font-size:28px;line-height:1;cursor:pointer}
+    #bannerModalCopy{background:#fff;color:#000;border:1px solid #fff}#bannerModalCancel{background:transparent;color:#fff;border:1px solid #666}
+    #bannerModalError{min-height:20px;margin:8px 0;color:#ff8b8b;font-size:.88rem}
+    #copyToast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;padding:12px 18px;border-radius:999px;background:#fff;color:#000;font-weight:700;white-space:nowrap}
+  </style>
+</head>
+<body>
+  <nav>
+    <a class="logo-section" href="index.html" aria-label="Promptify home"><img src="./images/logo.png" class="logo" alt="Promptify Logo"><span class="brand-name">Promptify</span></a>
+    <div class="nav-links">
+      <a href="index.html">Home</a><a href="trending.html">Trending</a><a href="festivals.html">Festivals</a><a href="banners.html" aria-current="page">Banners</a><a href="all-prompts.html">All prompts</a>
+    </div>
+  </nav>
+  <main class="page-content">
+    <header class="page-top"><div><h1>Banners</h1><p>Choose a banner prompt, add your name and copy your personalized prompt.</p></div><label class="sr-only" for="searchInput">Search banner prompts</label><div style="display:flex;flex-wrap:wrap;gap:10px"><input id="searchInput" class="page-search" type="search" placeholder="Search banners..." autocomplete="off"><label class="sr-only" for="bannerTypeFilter">Filter banner type</label><select id="bannerTypeFilter" class="banner-filter"><option value="">All banner types</option><option value="Political">Political</option><option value="Business">Business</option><option value="Personal Wishes">Personal Wishes</option></select></div></header>
+    <section aria-label="Banner prompts"><div id="bannerGrid"></div></section>
+  </main>
+  <div id="bannerModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="bannerModalTitle">
+    <div class="banner-modal">
+      <button id="bannerModalClose" type="button" aria-label="Close" class="modal-close">×</button>
+      <h2 id="bannerModalTitle">Personalize your banner</h2>
+      <p>Enter your name. We'll replace <strong>{{name}}</strong> in the prompt before copying.</p>
+      <label class="sr-only" for="bannerNameInput">Your name</label>
+      <input id="bannerNameInput" type="text" maxlength="80" placeholder="Enter your name" autocomplete="name">
+      <label class="consent-row"><input id="saveNameConsent" type="checkbox"><span>Save my name for future banners. This is optional and only saves your name if you tick this box.</span></label>
+      <p id="bannerModalError" role="alert"></p>
+      <div class="modal-actions"><button id="bannerModalCancel" type="button">Cancel</button><button id="bannerModalCopy" type="button">Copy Prompt</button></div>
+    </div>
+  </div>
+  <p id="copyToast" hidden role="status"></p>
+  <footer><h3>Promptify</h3><p>Discover trending AI prompts and stunning visuals.</p><p>&copy; 2026 Promptify. All Rights Reserved.</p></footer>
+  <script src="script.js" defer></script>
+</body>
+</html>

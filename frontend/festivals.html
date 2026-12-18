@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Festival AI Prompts — Promptify</title>
+  <meta name="description" content="Explore AI image prompts for festivals and celebrations on Promptify.">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .page-content{max-width:1240px;margin:0 auto;padding:clamp(28px,5vw,60px) 18px}
+    .page-top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:18px;margin-bottom:24px}
+    .page-top h1{margin:0;font-size:clamp(2rem,5vw,3.2rem)}
+    .page-top p{margin:8px 0 0;color:#999;line-height:1.5}
+    .page-search{width:min(100%,320px);min-height:46px;padding:12px 14px;border:1px solid #666;border-radius:9px;background:#111;color:#fff;font:inherit}
+    #festivalGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+    .prompt-card{min-width:0;display:flex;flex-direction:column;gap:10px}
+    .card-media{position:relative;overflow:hidden;border-radius:12px;background:#1a1a1a}
+    .card-media img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}
+    .tool-label{position:absolute;left:10px;top:10px;padding:7px 10px;border:1px solid rgba(255,255,255,.45);border-radius:7px;background:rgba(0,0,0,.78);color:#fff;text-decoration:none;font-size:.82rem;font-weight:600}
+    .copy-btn{min-height:44px;border:1px solid #888;border-radius:8px;background:#fff;color:#000;font-weight:700;cursor:pointer}
+    .message{grid-column:1/-1;color:#999;padding:20px 0}
+    @media(min-width:640px){#festivalGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}}
+    @media(min-width:1024px){#festivalGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}}
+  </style>
+</head>
+<body>
+  <nav>
+    <a class="logo-section" href="index.html" aria-label="Promptify home"><img src="./images/logo.png" class="logo" alt="Promptify Logo"><span class="brand-name">Promptify</span></a>
+    <div class="nav-links">
+      <a href="index.html">Home</a><a href="trending.html">Trending</a><a href="festivals.html" aria-current="page">Festivals</a><a href="banners.html">Banners</a><a href="all-prompts.html">All prompts</a>
+    </div>
+  </nav>
+  <main class="page-content">
+    <header class="page-top"><div><h1>Festivals</h1><p>Discover AI prompts for festivals and celebrations.</p></div><label class="sr-only" for="searchInput">Search festival prompts</label><input id="searchInput" class="page-search" type="search" placeholder="Search festival prompts..." autocomplete="off"></header>
+    <section aria-label="Festival prompts"><div id="festivalGrid"></div></section>
+  </main>
+  <footer><h3>Promptify</h3><p>Discover trending AI prompts and stunning visuals.</p><p>&copy; 2026 Promptify. All Rights Reserved.</p></footer>
+  <script src="script.js" defer></script>
+</body>
+</html>
