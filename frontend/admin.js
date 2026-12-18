@@ -185,7 +185,7 @@ if (imageInput) {
   });
 }
 
-/* SAVE PROMPT */
+/* SAVE PROMPT - UPDATED DEBUG VERSION */
 async function savePrompt() {
   if (isSaving) return;
 
@@ -204,7 +204,13 @@ async function savePrompt() {
     return;
   }
 
-  const promptData = { title, promptText, category, image };
+  const promptData = {
+    title,
+    promptText,
+    category,
+    image,
+    contentType: "prompt"
+  };
 
   setSaving(true);
 
@@ -212,6 +218,11 @@ async function savePrompt() {
   const timer = setTimeout(() => controller.abort(), 60000);
 
   try {
+    console.log("PROMPT UPLOAD STARTED");
+    console.log("Sending prompt:", title);
+    console.log("Image size:", image.length);
+    console.log("API URL:", API_URL);
+
     const res = await fetch(API_URL, {
       method: "POST",
       headers: {
@@ -224,24 +235,50 @@ async function savePrompt() {
 
     const result = await res.json().catch(() => ({}));
 
+    console.log("SERVER RESPONSE STATUS:", res.status);
+    console.log("SERVER RESPONSE DATA:", result);
+
     if (!res.ok) {
       throw new Error(result.message || "Server error (" + res.status + ")");
     }
 
-    clearForm();
-    await loadPrompts();
+    if (!result.data || !result.data._id) {
+      throw new Error("Server responded without a saved prompt ID. Check Render logs.");
+    }
 
-    showMessage("Prompt saved successfully", "success");
+    console.log("PROMPT SAVED ID:", result.data._id);
+
+    const refreshedPrompts = await loadPrompts();
+
+    if (!Array.isArray(refreshedPrompts)) {
+      showMessage("Prompt saved, but the dashboard could not refresh. Refresh the page.", "error");
+      return;
+    }
+
+    const found = refreshedPrompts.some(
+      prompt => String(prompt._id) === String(result.data._id)
+    );
+
+    clearForm();
+
+    if (found) {
+      showMessage("Prompt saved and added to dashboard successfully!", "success");
+      console.log("UPLOAD VERIFIED: Prompt is visible in dashboard.");
+    } else {
+      showMessage("Prompt saved on server, but missing from dashboard list. Check Render logs.", "error");
+      console.error("UPLOAD WARNING: Saved ID not found in GET response:", result.data._id);
+      console.log("REFRESHED PROMPTS:", refreshedPrompts);
+    }
 
   } catch (error) {
-    console.log(error);
+    console.error("PROMPT UPLOAD ERROR:", error);
 
     if (error.name === "AbortError") {
       showMessage("The server is taking too long. Check the list before saving again.", "error");
     } else if (error instanceof TypeError) {
       showMessage("Cannot reach the server. Check your internet and try again.", "error");
     } else {
-      showMessage("Could not save: " + error.message, "error");
+      showMessage("Upload failed: " + error.message, "error");
     }
 
   } finally {
@@ -261,11 +298,11 @@ function setSaving(saving) {
   }
 }
 
-/* LOAD PROMPTS - FIXED */
+/* LOAD PROMPTS */
 async function loadPrompts() {
   const container = document.getElementById("promptContainer");
 
-  if (!container) return;
+  if (!container) return null;
 
   try {
     const res = await fetch(`${API_URL}?_=${Date.now()}`, {
@@ -283,7 +320,8 @@ async function loadPrompts() {
       throw new Error("Unexpected response from server");
     }
 
-    // Newest prompts first
+    console.log("PROMPTS LOADED:", data.length);
+
     data.sort((a, b) => {
       const getTime = (prompt) => {
         if (prompt.createdAt) {
@@ -320,9 +358,12 @@ async function loadPrompts() {
       console.error("Trending section error:", error);
     }
 
+    return data;
+
   } catch (error) {
     console.error("LOAD PROMPTS ERROR:", error);
     container.innerHTML = "Failed to load prompts. Please refresh.";
+    return null;
   }
 }
 
