@@ -185,7 +185,7 @@ if (imageInput) {
   });
 }
 
-/* SAVE PROMPT - UPDATED DEBUG VERSION */
+/* SAVE NORMAL PROMPT */
 async function savePrompt() {
   if (isSaving) return;
 
@@ -298,7 +298,7 @@ function setSaving(saving) {
   }
 }
 
-/* LOAD PROMPTS */
+/* LOAD NORMAL PROMPTS */
 async function loadPrompts() {
   const container = document.getElementById("promptContainer");
 
@@ -367,7 +367,7 @@ async function loadPrompts() {
   }
 }
 
-/* CREATE PROMPT CARD */
+/* CREATE NORMAL PROMPT CARD */
 function createPromptCard(data) {
   const container = document.getElementById("promptContainer");
 
@@ -431,7 +431,7 @@ function createPromptCard(data) {
   container.appendChild(card);
 }
 
-/* CLEAR FORM */
+/* CLEAR NORMAL PROMPT FORM */
 function clearForm() {
   const title = document.getElementById("promptTitle");
   const prompt = document.getElementById("promptText");
@@ -469,10 +469,12 @@ const sectionState = {
   banner: { image: "", editingId: "" }
 };
 
+/* SECTION MESSAGES */
 function setSectionMessage(text, type = "success") {
   showMessage(text, type);
 }
 
+/* HANDLE FESTIVAL/BANNER IMAGE */
 async function handleSectionImage(type, file) {
   const preview = document.getElementById(`${type}Preview`);
 
@@ -503,6 +505,7 @@ async function handleSectionImage(type, file) {
   }
 }
 
+/* FESTIVAL/BANNER IMAGE INPUTS */
 ["festival", "banner"].forEach(type => {
   const input = document.getElementById(`${type}ImageInput`);
 
@@ -513,6 +516,7 @@ async function handleSectionImage(type, file) {
   }
 });
 
+/* RESET FESTIVAL/BANNER FORM */
 function resetSectionForm(type) {
   const prefix = type;
 
@@ -538,6 +542,7 @@ function resetSectionForm(type) {
     type === "festival" ? "SAVE FESTIVAL PROMPT" : "SAVE BANNER PROMPT";
 }
 
+/* SAVE FESTIVAL/BANNER ITEM */
 async function saveSectionItem(type) {
   const prefix = type;
 
@@ -607,6 +612,7 @@ async function saveSectionItem(type) {
     );
 
   } catch (error) {
+    console.error(`${type.toUpperCase()} SAVE ERROR:`, error);
     setSectionMessage(error.message, "error");
 
   } finally {
@@ -614,21 +620,35 @@ async function saveSectionItem(type) {
   }
 }
 
+/* LOAD FESTIVAL/BANNER ITEMS - AUTH FIX */
 async function loadSectionItems(type) {
   const list = document.getElementById(`${type}ManagerList`);
 
   if (!list) return;
 
   try {
-    const response = await fetch(`${CONTENT_API}?type=${type}&_=${Date.now()}`, {
-      cache: "no-store"
-    });
+    const response = await fetch(
+      `${CONTENT_API}?type=${type}&_=${Date.now()}`,
+      {
+        method: "GET",
+        cache: "no-store",
+        headers: ADMIN_HEADERS()
+      }
+    );
+
+    const items = await response.json().catch(() => []);
 
     if (!response.ok) {
-      throw new Error("Could not load items");
+      throw new Error(
+        items.message || `Server error (${response.status})`
+      );
     }
 
-    const items = await response.json();
+    if (!Array.isArray(items)) {
+      throw new Error("Unexpected response from server");
+    }
+
+    console.log(`${type.toUpperCase()} ITEMS LOADED:`, items.length);
 
     list.innerHTML = "";
 
@@ -685,6 +705,7 @@ async function loadSectionItems(type) {
   }
 }
 
+/* EDIT FESTIVAL/BANNER ITEM */
 function editSectionItem(type, item) {
   const prefix = type;
 
@@ -718,6 +739,7 @@ function editSectionItem(type, item) {
   });
 }
 
+/* DELETE FESTIVAL/BANNER ITEM */
 async function deleteSectionItem(type, id) {
   if (!confirm("Delete this item permanently?")) return;
 
@@ -737,6 +759,7 @@ async function deleteSectionItem(type, id) {
     setSectionMessage("Deleted successfully.", "success");
 
   } catch (error) {
+    console.error(`${type.toUpperCase()} DELETE ERROR:`, error);
     setSectionMessage(error.message, "error");
   }
 }
@@ -805,10 +828,12 @@ async function loadSavedNames() {
     });
 
   } catch (error) {
+    console.error("SAVED NAMES ERROR:", error);
     list.innerHTML = '<p class="manager-empty">Could not load saved names. Check your admin code.</p>';
   }
 }
 
+/* INITIALIZE FESTIVAL/BANNER/VISITOR MANAGERS */
 if (document.getElementById("festivalManagerList")) {
   loadSectionItems("festival");
 }
