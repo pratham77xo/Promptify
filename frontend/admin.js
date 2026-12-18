@@ -1,32 +1,40 @@
+
 let previewImage = document.getElementById("previewImage");
 
 const API_URL = "https://promptify-backend-ruty.onrender.com/api/prompts";
 
-/* Compressed image waiting to be saved (this is what gets uploaded) */
 let selectedImageData = "";
 let imageRequestId = 0;
 let isSaving = false;
 
-/* The server rejects images bigger than this (in characters), so we shrink to fit */
 const MAX_IMAGE_CHARS = 1000000;
 
-/* LOGIN SYSTEM: credentials are checked by the backend; only a signed session token is stored. */
+/* LOGIN SYSTEM */
 async function checkLogin() {
   const input = document.getElementById("adminCode");
   const error = document.getElementById("error-message");
   const code = input.value;
+
   error.textContent = "";
+
   try {
     const response = await fetch("https://promptify-backend-ruty.onrender.com/api/admin/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code })
     });
+
     const result = await response.json().catch(() => ({}));
-    if (!response.ok || !result.token) throw new Error(result.message || "Login failed");
+
+    if (!response.ok || !result.token) {
+      throw new Error(result.message || "Login failed");
+    }
+
     localStorage.setItem("adminToken", result.token);
     localStorage.setItem("adminLoggedIn", "true");
+
     window.location.href = "admin-dashboard.html";
+
   } catch (loginError) {
     error.textContent = loginError.message || "Could not connect to the admin server";
   }
@@ -55,9 +63,7 @@ let messageTimer;
 function showMessage(text, type) {
   const box = document.getElementById("statusMessage");
 
-  if (!box) {
-    return;
-  }
+  if (!box) return;
 
   box.textContent = text;
   box.className = type;
@@ -72,7 +78,7 @@ function showMessage(text, type) {
   }
 }
 
-/* STOP TEXT FROM BEING TREATED AS HTML */
+/* ESCAPE HTML */
 function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -82,7 +88,7 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
-/* SHRINK IMAGE (big phone photos are several MB) */
+/* COMPRESS IMAGE */
 function compressImage(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -141,35 +147,36 @@ if (imageInput) {
     const myRequest = ++imageRequestId;
 
     if (!file) {
-      previewImage.style.display = "none";
+      if (previewImage) previewImage.style.display = "none";
       return;
     }
 
     if (!file.type.startsWith("image/")) {
       showMessage("Please choose an image file (JPG, PNG, WEBP).", "error");
       this.value = "";
-      previewImage.style.display = "none";
+      if (previewImage) previewImage.style.display = "none";
       return;
     }
 
     try {
       const compressed = await compressImage(file);
 
-      // A newer file was picked while this one was still processing
-      if (myRequest !== imageRequestId) {
-        return;
-      }
+      if (myRequest !== imageRequestId) return;
 
       selectedImageData = compressed;
-      previewImage.src = compressed;
-      previewImage.style.display = "block";
-    } catch (error) {
-      if (myRequest !== imageRequestId) {
-        return;
+
+      if (previewImage) {
+        previewImage.src = compressed;
+        previewImage.style.display = "block";
       }
 
+    } catch (error) {
+      if (myRequest !== imageRequestId) return;
+
       this.value = "";
-      previewImage.style.display = "none";
+
+      if (previewImage) previewImage.style.display = "none";
+
       showMessage(error.message, "error");
     }
   });
@@ -177,10 +184,7 @@ if (imageInput) {
 
 /* SAVE PROMPT */
 async function savePrompt() {
-  // Stops double-clicks from creating the same prompt twice
-  if (isSaving) {
-    return;
-  }
+  if (isSaving) return;
 
   const title = document.getElementById("promptTitle").value.trim();
   const promptText = document.getElementById("promptText").value.trim();
@@ -206,7 +210,6 @@ async function savePrompt() {
 
   setSaving(true);
 
-  // Render's free server can take up to a minute to wake up
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60000);
 
@@ -228,14 +231,15 @@ async function savePrompt() {
     }
 
     clearForm();
-    showMessage("Prompt saved successfully ✅", "success");
-    await loadPrompts(); // refresh dashboard instantly
+    showMessage("Prompt saved successfully", "success");
+
+    await loadPrompts();
 
   } catch (error) {
     console.log(error);
 
     if (error.name === "AbortError") {
-      showMessage("The server is taking too long (it may be waking up). Check the list below before saving again.", "error");
+      showMessage("The server is taking too long. Check the list before saving again.", "error");
     } else if (error instanceof TypeError) {
       showMessage("Cannot reach the server. Check your internet and try again.", "error");
     } else {
@@ -259,9 +263,14 @@ function setSaving(saving) {
   }
 }
 
-/* LOAD ALL PROMPTS */
+/* LOAD ALL PROMPTS - UPDATED FIX */
 async function loadPrompts() {
   const container = document.getElementById("promptContainer");
+
+  if (!container) {
+    console.error("promptContainer not found");
+    return;
+  }
 
   try {
     const res = await fetch(API_URL);
@@ -276,23 +285,35 @@ async function loadPrompts() {
       throw new Error("Unexpected response from server");
     }
 
-    setTrendingState(data);
-
+    // Clear and display all prompts first
     container.innerHTML = "";
 
     data.forEach(prompt => {
-      createPromptCard(prompt);
+      try {
+        createPromptCard(prompt);
+      } catch (error) {
+        console.error("Could not display prompt:", prompt.title, error);
+      }
     });
 
+    // Trending section must not stop prompt display
+    try {
+      setTrendingState(data);
+    } catch (error) {
+      console.error("Trending section error:", error);
+    }
+
   } catch (err) {
-    console.log(err);
-    container.innerHTML = "Failed to load prompts";
+    console.error("LOAD PROMPTS ERROR:", err);
+    container.innerHTML = "Failed to load prompts. Please refresh.";
   }
 }
 
-/* CREATE CARD */
+/* CREATE PROMPT CARD */
 function createPromptCard(data) {
   const container = document.getElementById("promptContainer");
+
+  if (!container) return;
 
   const card = document.createElement("div");
   card.classList.add("prompt-card");
@@ -307,7 +328,6 @@ function createPromptCard(data) {
     </div>
   `;
 
-  /* DELETE */
   const deleteBtn = card.querySelector(".delete-btn");
 
   deleteBtn.addEventListener("click", async () => {
@@ -316,7 +336,9 @@ function createPromptCard(data) {
     try {
       const res = await fetch(`${API_URL}/${data._id}`, {
         method: "DELETE",
-        headers: { "Authorization": `Bearer ${localStorage.getItem("adminToken") || ""}` }
+        headers: {
+          "Authorization": `Bearer ${localStorage.getItem("adminToken") || ""}`
+        }
       });
 
       if (!res.ok) {
@@ -324,8 +346,8 @@ function createPromptCard(data) {
         throw new Error(result.message || "Server error (" + res.status + ")");
       }
 
-      showMessage("Prompt deleted ✅", "success");
-      loadPrompts(); // refresh after delete
+      showMessage("Prompt deleted", "success");
+      await loadPrompts();
 
     } catch (err) {
       console.log("DELETE ERROR:", err);
@@ -344,11 +366,13 @@ function clearForm() {
   document.getElementById("promptCategory").selectedIndex = 0;
   document.getElementById("imageInput").value = "";
 
-  // Forget the old image so it can never be saved again by mistake
   selectedImageData = "";
   imageRequestId++;
-  previewImage.removeAttribute("src");
-  previewImage.style.display = "none";
+
+  if (previewImage) {
+    previewImage.removeAttribute("src");
+    previewImage.style.display = "none";
+  }
 }
 
 /* INIT DASHBOARD */
@@ -356,11 +380,14 @@ if (window.location.pathname.includes("admin-dashboard.html")) {
   loadPrompts();
 }
 
-
-
 /* ================= FESTIVALS + BANNERS MANAGERS ================= */
+
 const CONTENT_API = API_URL.replace(/\/prompts$/, "/admin/content");
-const ADMIN_HEADERS = () => ({ "Authorization": `Bearer ${localStorage.getItem("adminToken") || ""}` });
+
+const ADMIN_HEADERS = () => ({
+  "Authorization": `Bearer ${localStorage.getItem("adminToken") || ""}`
+});
+
 const sectionState = {
   festival: { image: "", editingId: "" },
   banner: { image: "", editingId: "" }
@@ -372,17 +399,29 @@ function setSectionMessage(text, type = "success") {
 
 async function handleSectionImage(type, file) {
   const preview = document.getElementById(`${type}Preview`);
+
   sectionState[type].image = "";
-  if (!file) { preview.style.display = "none"; return; }
+
+  if (!file) {
+    if (preview) preview.style.display = "none";
+    return;
+  }
+
   if (!file.type.startsWith("image/")) {
     setSectionMessage("Please choose a valid image file.", "error");
     return;
   }
+
   try {
     const compressed = await compressImage(file);
+
     sectionState[type].image = compressed;
-    preview.src = compressed;
-    preview.style.display = "block";
+
+    if (preview) {
+      preview.src = compressed;
+      preview.style.display = "block";
+    }
+
   } catch (error) {
     setSectionMessage(error.message, "error");
   }
@@ -390,58 +429,110 @@ async function handleSectionImage(type, file) {
 
 ["festival", "banner"].forEach(type => {
   const input = document.getElementById(`${type}ImageInput`);
-  if (input) input.addEventListener("change", () => handleSectionImage(type, input.files[0]));
+
+  if (input) {
+    input.addEventListener("change", () => {
+      handleSectionImage(type, input.files[0]);
+    });
+  }
 });
 
 function resetSectionForm(type) {
-  const prefix = type === "festival" ? "festival" : "banner";
+  const prefix = type;
+
   document.getElementById(`${prefix}Title`).value = "";
   document.getElementById(`${prefix}Prompt`).value = "";
   document.getElementById(`${prefix}Category`).selectedIndex = 0;
   document.getElementById(`${prefix}Order`).value = "0";
-  if (type === "festival") document.getElementById("festivalName").value = "";
-  else document.getElementById("bannerType").selectedIndex = 0;
+
+  if (type === "festival") {
+    document.getElementById("festivalName").value = "";
+  } else {
+    document.getElementById("bannerType").selectedIndex = 0;
+  }
+
   document.getElementById(`${prefix}ImageInput`).value = "";
+
   document.getElementById(`${prefix}Preview`).removeAttribute("src");
   document.getElementById(`${prefix}Preview`).style.display = "none";
+
   sectionState[type] = { image: "", editingId: "" };
-  document.getElementById(`${prefix}SaveBtn`).textContent = type === "festival" ? "SAVE FESTIVAL PROMPT" : "SAVE BANNER PROMPT";
+
+  document.getElementById(`${prefix}SaveBtn`).textContent =
+    type === "festival" ? "SAVE FESTIVAL PROMPT" : "SAVE BANNER PROMPT";
 }
 
 async function saveSectionItem(type) {
   const prefix = type;
+
   const title = document.getElementById(`${prefix}Title`).value.trim();
   const promptText = document.getElementById(`${prefix}Prompt`).value.trim();
   const category = document.getElementById(`${prefix}Category`).value;
   const image = sectionState[type].image;
   const displayOrder = Number(document.getElementById(`${prefix}Order`).value || 0);
-  const data = { title, promptText, category, image, contentType: type, displayOrder };
-  if (type === "festival") data.festivalName = document.getElementById("festivalName").value.trim();
-  if (type === "banner") data.bannerType = document.getElementById("bannerType").value;
 
-  if (!title || !promptText) return setSectionMessage("Enter a title and prompt text.", "error");
-  if (!image && !sectionState[type].editingId) return setSectionMessage("Choose an image first.", "error");
+  const data = {
+    title,
+    promptText,
+    category,
+    image,
+    contentType: type,
+    displayOrder
+  };
+
+  if (type === "festival") {
+    data.festivalName = document.getElementById("festivalName").value.trim();
+  }
+
+  if (type === "banner") {
+    data.bannerType = document.getElementById("bannerType").value;
+  }
+
+  if (!title || !promptText) {
+    return setSectionMessage("Enter a title and prompt text.", "error");
+  }
+
+  if (!image && !sectionState[type].editingId) {
+    return setSectionMessage("Choose an image first.", "error");
+  }
+
   if (!image && sectionState[type].editingId) {
-    const existing = sectionState[type].existingImage;
-    data.image = existing;
+    data.image = sectionState[type].existingImage;
   }
 
   const button = document.getElementById(`${prefix}SaveBtn`);
+
   button.disabled = true;
+
   const editingId = sectionState[type].editingId;
+
   try {
     const response = await fetch(editingId ? `${API_URL}/${editingId}` : API_URL, {
       method: editingId ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json", ...ADMIN_HEADERS() },
+      headers: {
+        "Content-Type": "application/json",
+        ...ADMIN_HEADERS()
+      },
       body: JSON.stringify(data)
     });
+
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.message || `Server error (${response.status})`);
+
+    if (!response.ok) {
+      throw new Error(result.message || `Server error (${response.status})`);
+    }
+
     resetSectionForm(type);
     await loadSectionItems(type);
-    setSectionMessage(editingId ? "Updated successfully ✅" : "Added successfully ✅", "success");
+
+    setSectionMessage(
+      editingId ? "Updated successfully" : "Added successfully",
+      "success"
+    );
+
   } catch (error) {
     setSectionMessage(error.message, "error");
+
   } finally {
     button.disabled = false;
   }
@@ -449,38 +540,67 @@ async function saveSectionItem(type) {
 
 async function loadSectionItems(type) {
   const list = document.getElementById(`${type}ManagerList`);
+
   if (!list) return;
+
   try {
     const response = await fetch(`${CONTENT_API}?type=${type}`);
-    if (!response.ok) throw new Error("Could not load items");
+
+    if (!response.ok) {
+      throw new Error("Could not load items");
+    }
+
     const items = await response.json();
+
     list.innerHTML = "";
-    if (!items.length) { list.innerHTML = '<p class="manager-empty">No items added yet.</p>'; return; }
+
+    if (!items.length) {
+      list.innerHTML = '<p class="manager-empty">No items added yet.</p>';
+      return;
+    }
+
     items.forEach(item => {
       const card = document.createElement("div");
       card.className = "manager-item";
+
       const image = document.createElement("img");
       image.src = item.image;
       image.alt = "";
+
       const details = document.createElement("div");
       details.className = "manager-item-details";
+
       const heading = document.createElement("strong");
       heading.textContent = item.title;
+
       const meta = document.createElement("small");
-      meta.textContent = type === "festival" ? `${item.festivalName} · Order ${item.displayOrder || 0}` : `${item.bannerType} · Order ${item.displayOrder || 0}`;
+
+      meta.textContent = type === "festival"
+        ? `${item.festivalName} · Order ${item.displayOrder || 0}`
+        : `${item.bannerType} · Order ${item.displayOrder || 0}`;
+
       details.append(heading, meta);
+
       const actions = document.createElement("div");
       actions.className = "manager-item-actions";
+
       const edit = document.createElement("button");
-      edit.type = "button"; edit.textContent = "EDIT";
+      edit.type = "button";
+      edit.textContent = "EDIT";
       edit.addEventListener("click", () => editSectionItem(type, item));
+
       const remove = document.createElement("button");
-      remove.type = "button"; remove.textContent = "DELETE"; remove.className = "manager-delete";
+      remove.type = "button";
+      remove.textContent = "DELETE";
+      remove.className = "manager-delete";
       remove.addEventListener("click", () => deleteSectionItem(type, item._id));
+
       actions.append(edit, remove);
       card.append(image, details, actions);
+
       list.appendChild(card);
     });
+
   } catch (error) {
     list.innerHTML = '<p class="manager-empty">Unable to load items.</p>';
   }
@@ -488,59 +608,142 @@ async function loadSectionItems(type) {
 
 function editSectionItem(type, item) {
   const prefix = type;
+
   document.getElementById(`${prefix}Title`).value = item.title || "";
   document.getElementById(`${prefix}Prompt`).value = item.promptText || "";
   document.getElementById(`${prefix}Category`).value = item.category || "ChatGPT";
   document.getElementById(`${prefix}Order`).value = item.displayOrder || 0;
-  if (type === "festival") document.getElementById("festivalName").value = item.festivalName || "";
-  else document.getElementById("bannerType").value = item.bannerType || "Political";
-  sectionState[type] = { image: "", existingImage: item.image, editingId: item._id };
+
+  if (type === "festival") {
+    document.getElementById("festivalName").value = item.festivalName || "";
+  } else {
+    document.getElementById("bannerType").value = item.bannerType || "Political";
+  }
+
+  sectionState[type] = {
+    image: "",
+    existingImage: item.image,
+    editingId: item._id
+  };
+
   const preview = document.getElementById(`${prefix}Preview`);
-  preview.src = item.image; preview.style.display = "block";
+
+  preview.src = item.image;
+  preview.style.display = "block";
+
   document.getElementById(`${prefix}SaveBtn`).textContent = "UPDATE";
-  document.getElementById(`${prefix}Title`).scrollIntoView({ behavior: "smooth", block: "center" });
+
+  document.getElementById(`${prefix}Title`).scrollIntoView({
+    behavior: "smooth",
+    block: "center"
+  });
 }
 
 async function deleteSectionItem(type, id) {
   if (!confirm("Delete this item permanently?")) return;
+
   try {
-    const response = await fetch(`${API_URL}/${id}`, { method: "DELETE", headers: ADMIN_HEADERS() });
+    const response = await fetch(`${API_URL}/${id}`, {
+      method: "DELETE",
+      headers: ADMIN_HEADERS()
+    });
+
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.message || "Delete failed");
+
+    if (!response.ok) {
+      throw new Error(result.message || "Delete failed");
+    }
+
     await loadSectionItems(type);
     setSectionMessage("Deleted successfully.", "success");
-  } catch (error) { setSectionMessage(error.message, "error"); }
+
+  } catch (error) {
+    setSectionMessage(error.message, "error");
+  }
 }
 
+/* SAVED VISITOR NAMES */
 async function loadSavedNames() {
   const list = document.getElementById("savedNamesList");
+
   if (!list) return;
+
   try {
-    const response = await fetch(API_URL.replace(/\/prompts$/, "/admin/saved-names"), { headers: ADMIN_HEADERS() });
-    if (!response.ok) throw new Error("Could not load saved names");
+    const response = await fetch(
+      API_URL.replace(/\/prompts$/, "/admin/saved-names"),
+      { headers: ADMIN_HEADERS() }
+    );
+
+    if (!response.ok) {
+      throw new Error("Could not load saved names");
+    }
+
     const names = await response.json();
+
     list.innerHTML = "";
-    if (!names.length) { list.innerHTML = '<p class="manager-empty">No visitors have opted to save their names.</p>'; return; }
+
+    if (!names.length) {
+      list.innerHTML = '<p class="manager-empty">No visitors have opted to save their names.</p>';
+      return;
+    }
+
     names.forEach(entry => {
-      const row = document.createElement("div"); row.className = "saved-name-row";
-      const name = document.createElement("span"); name.textContent = entry.name;
-      const date = document.createElement("small"); date.textContent = entry.createdAt ? new Date(entry.createdAt).toLocaleDateString() : "";
-      const del = document.createElement("button"); del.textContent = "DELETE"; del.className = "manager-delete";
+      const row = document.createElement("div");
+      row.className = "saved-name-row";
+
+      const name = document.createElement("span");
+      name.textContent = entry.name;
+
+      const date = document.createElement("small");
+      date.textContent = entry.createdAt
+        ? new Date(entry.createdAt).toLocaleDateString()
+        : "";
+
+      const del = document.createElement("button");
+      del.textContent = "DELETE";
+      del.className = "manager-delete";
+
       del.addEventListener("click", async () => {
         if (!confirm("Delete this saved name?")) return;
-        const r = await fetch(`${API_URL.replace(/\/prompts$/, "/admin/saved-names")}/${entry._id}`, { method: "DELETE", headers: ADMIN_HEADERS() });
-        if (r.ok) loadSavedNames(); else setSectionMessage("Could not delete saved name.", "error");
+
+        const r = await fetch(
+          `${API_URL.replace(/\/prompts$/, "/admin/saved-names")}/${entry._id}`,
+          {
+            method: "DELETE",
+            headers: ADMIN_HEADERS()
+          }
+        );
+
+        if (r.ok) {
+          loadSavedNames();
+        } else {
+          setSectionMessage("Could not delete saved name.", "error");
+        }
       });
-      row.append(name, date, del); list.appendChild(row);
+
+      row.append(name, date, del);
+      list.appendChild(row);
     });
-  } catch (error) { list.innerHTML = '<p class="manager-empty">Could not load saved names. Check your admin code.</p>'; }
+
+  } catch (error) {
+    list.innerHTML = '<p class="manager-empty">Could not load saved names. Check your admin code.</p>';
+  }
 }
 
-if (document.getElementById("festivalManagerList")) loadSectionItems("festival");
-if (document.getElementById("bannerManagerList")) loadSectionItems("banner");
-if (document.getElementById("savedNamesList")) loadSavedNames();
+if (document.getElementById("festivalManagerList")) {
+  loadSectionItems("festival");
+}
+
+if (document.getElementById("bannerManagerList")) {
+  loadSectionItems("banner");
+}
+
+if (document.getElementById("savedNamesList")) {
+  loadSavedNames();
+}
 
 /* ================= TRENDING MANAGER ================= */
+
 const TRENDING_URL = API_URL.replace(/\/prompts$/, "/trending");
 
 let allPrompts = [];
@@ -551,11 +754,12 @@ let isSavingTrending = false;
 
 function setTrendingState(data) {
   allPrompts = data;
+
   const existing = new Set(data.map(p => p._id));
 
   if (trendingDirty) {
-    // keep unsaved changes, only drop prompts that were deleted
     trendingIds = trendingIds.filter(id => existing.has(id));
+
   } else {
     trendingIds = data
       .filter(p => p.isTrending)
@@ -577,14 +781,15 @@ function renderTrending() {
   const picker = document.getElementById("trendingPicker");
   const empty = document.getElementById("trendingEmpty");
 
-  if (!list || !picker) {
-    return;
-  }
+  if (!list || !picker) return;
 
   const byId = new Map(allPrompts.map(p => [p._id, p]));
 
   list.innerHTML = trendingIds.map((id, i) => {
     const p = byId.get(id);
+
+    if (!p) return "";
+
     return `
       <div class="trend-item" data-id="${escapeHtml(id)}">
         <span class="trend-num">${i + 1}</span>
@@ -593,26 +798,30 @@ function renderTrending() {
       </div>`;
   }).join("");
 
-  empty.style.display = trendingIds.length ? "none" : "block";
+  if (empty) {
+    empty.style.display = trendingIds.length ? "none" : "block";
+  }
 
   const selected = new Set(trendingIds);
 
   picker.innerHTML = allPrompts.map(p => `
     <button type="button" class="pick-item${selected.has(p._id) ? " selected" : ""}" data-id="${escapeHtml(p._id)}" aria-pressed="${selected.has(p._id)}">
       <img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.title)}">
-    </button>`).join("");
+    </button>
+  `).join("");
 
   if (!trendingSortable && window.Sortable) {
     trendingSortable = Sortable.create(list, {
       animation: 150,
       filter: ".trend-remove",
       preventOnFilter: false,
-      delay: 150,              // press-and-hold on touch so scrolling still works
+      delay: 150,
       delayOnTouchOnly: true,
       touchStartThreshold: 5,
       ghostClass: "trend-ghost",
       chosenClass: "trend-chosen",
       dragClass: "trend-drag",
+
       onEnd: () => {
         trendingIds = [...list.children].map(el => el.dataset.id);
         trendingDirty = true;
@@ -630,7 +839,9 @@ function toggleTrending(id) {
       showMessage("Trending can hold up to 50 images.", "error");
       return;
     }
+
     trendingIds.push(id);
+
   } else {
     trendingIds.splice(i, 1);
   }
@@ -645,23 +856,31 @@ const trendingPickerEl = document.getElementById("trendingPicker");
 if (trendingListEl) {
   trendingListEl.addEventListener("click", e => {
     const btn = e.target.closest("[data-remove]");
-    if (btn) toggleTrending(btn.dataset.remove);
+
+    if (btn) {
+      toggleTrending(btn.dataset.remove);
+    }
   });
 }
 
 if (trendingPickerEl) {
   trendingPickerEl.addEventListener("click", e => {
     const btn = e.target.closest(".pick-item");
-    if (btn) toggleTrending(btn.dataset.id);
+
+    if (btn) {
+      toggleTrending(btn.dataset.id);
+    }
   });
 }
 
+/* SAVE TRENDING */
 async function saveTrending() {
-  if (isSavingTrending) {
-    return;
-  }
+  if (isSavingTrending) return;
 
   const button = document.getElementById("saveTrendingBtn");
+
+  if (!button) return;
+
   isSavingTrending = true;
   button.disabled = true;
   button.textContent = "SAVING...";
@@ -687,11 +906,14 @@ async function saveTrending() {
     }
 
     trendingDirty = false;
-    await loadPrompts(); // reload from the database to confirm it was saved
-    showMessage("Trending order saved ✅", "success");
+
+    await loadPrompts();
+
+    showMessage("Trending order saved", "success");
 
   } catch (error) {
     console.log(error);
+
     showMessage(
       error.name === "AbortError"
         ? "The server is taking too long. Try again in a moment."
